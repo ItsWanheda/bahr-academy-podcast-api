@@ -148,6 +148,17 @@ router.post('/podcasts/:podcastId/episodes', async (req, res, next) => {
   }
 })
 
+router.get('/episodes/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه معتبر نیست' })
+    const item = await Episode.findById(req.params.id).lean()
+    if (!item) return res.status(404).json({ success: false, message: 'اپیزود پیدا نشد' })
+    res.json({ success: true, data: item })
+  } catch (error) {
+    next(error)
+  }
+})
+
 router.patch('/episodes/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه معتبر نیست' })
