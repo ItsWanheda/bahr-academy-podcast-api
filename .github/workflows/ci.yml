@@ -16,4 +16,5 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run check
+      - run: npm run smoke
       - run: find api src -type f -name '*.js' -print0 | xargs -0 -n1 node --check
