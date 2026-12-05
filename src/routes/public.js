@@ -82,6 +82,21 @@ router.get('/episodes/:id', async (req, res, next) => {
   }
 })
 
+router.post('/episodes/:id/play', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه اپیزود معتبر نیست' })
+    const item = await Episode.findOneAndUpdate(
+      { _id: req.params.id, isPublished: true },
+      { $inc: { playCount: 1 } },
+      { new: true, projection: { playCount: 1 } }
+    ).lean()
+    if (!item) return res.status(404).json({ success: false, message: 'اپیزود پیدا نشد' })
+    res.json({ success: true, data: { playCount: item.playCount } })
+  } catch (error) {
+    next(error)
+  }
+})
+
 router.get('/episodes/:id/stream', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه اپیزود معتبر نیست' })
