@@ -6,6 +6,7 @@ import { connectDatabase } from './config/database.js'
 import publicRoutes from './routes/public.js'
 import listenerRoutes from './routes/listener.js'
 import adminRoutes from './routes/admin.js'
+import rssRoutes from './routes/rss.js'
 
 const app = express()
 
@@ -55,6 +56,7 @@ app.use(async (req, res, next) => {
 app.use('/api/v1', publicRoutes)
 app.use('/api/v1/me', listenerRoutes)
 app.use('/api/v1/admin', adminRoutes)
+app.use('/api/v1/admin/rss', rssRoutes)
 
 app.use((req, res) => {
   res.status(404).json({
