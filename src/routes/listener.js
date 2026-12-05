@@ -62,7 +62,7 @@ router.get('/progress', async (req, res, next) => {
 
 router.get('/bookmarks', async (req, res, next) => {
   try {
-    const items = await Bookmark.find({ userId: req.identity.userId }).populate('episodeId').sort({ createdAt: -1 }).lean()
+    const items = await Bookmark.find({ userId: req.identity.userId }).populate({ path: 'episodeId', populate: { path: 'podcastId' } }).sort({ createdAt: -1 }).lean()
     res.json({ success: true, data: { items } })
   } catch (error) {
     next(error)
