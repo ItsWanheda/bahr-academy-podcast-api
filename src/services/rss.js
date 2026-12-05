@@ -84,6 +84,8 @@ export async function syncRssFeed(podcast) {
     const image = item.itunes?.image || item.image?.url || feed.image?.url || podcast.coverImageUrl
     const publishedAt = item.isoDate || item.pubDate ? new Date(item.isoDate || item.pubDate) : null
     const durationSeconds = parseDuration(item.itunes?.duration || item.duration)
+    const mimeType = String(item.enclosure?.type || '').toLowerCase()
+    const mediaType = mimeType.startsWith('video/') || /\\.mp4(?:$|[?#])/i.test(audioUrl) ? 'video' : 'audio'
     const episodeNumber = Number(item.itunes?.episode || item.episode || 0) || null
     const seasonNumber = Number(item.itunes?.season || item.season || 0) || null
 
@@ -98,6 +100,8 @@ export async function syncRssFeed(podcast) {
             description: String(item.contentSnippet || item.content || item.summary || '').slice(0, 10000),
             coverImageUrl: image || '',
             audioSource: 'external',
+            mediaType,
+            mimeType: mimeType || (mediaType === 'video' ? 'video/mp4' : ''),
             audioUrl,
             storagePath: '',
             durationSeconds,
