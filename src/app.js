@@ -20,10 +20,9 @@ app.set('trust proxy', 1)
 app.use(helmet())
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true)
-    return callback(new Error('Origin is not allowed'))
+    return callback(null, !origin || !allowedOrigins.length || allowedOrigins.includes(origin))
   },
-  credentials: true,
+  credentials: false,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }))
