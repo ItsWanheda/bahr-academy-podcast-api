@@ -9,6 +9,10 @@ import Bookmark from '../models/Bookmark.js'
 const router = Router()
 router.use(verifyIdentity)
 
+router.get('/identity', (req, res) => {
+  res.json({ success: true, data: { userId: req.identity.userId } })
+})
+
 router.get('/playback', async (req, res, next) => {
   try {
     const item = await PlaybackState.findOne({ userId: req.identity.userId }).populate({ path: 'episodeId', populate: { path: 'podcastId' } }).lean()
