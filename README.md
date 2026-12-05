@@ -34,6 +34,6 @@ The admin ID list must be populated with verified Bahr Academy administrator IDs
 
 ## Security and deployment
 
-The API uses origin allowlisting, Helmet, request rate limiting, JSON body limits, verified bearer identity for listener data, and an explicit administrator allowlist. Secrets are server-side environment variables and must not be added to frontend bundles or committed files.
+The API uses optional origin allowlisting, Helmet, request rate limiting, JSON body limits, verified bearer identity for listener data, and an explicit administrator allowlist. When no origin list is configured, CORS permits browser origins because the public catalog is intended to be embeddable; protected listener and admin routes still require verified bearer identity. Cookie credentials are not used. Secrets are server-side environment variables and must not be added to frontend bundles or committed files.
 
 Vercel deploys the `api/index.js` entry point. The project is configured for the Frankfurt region. MongoDB Atlas network access must permit the Vercel function egress path before database-backed endpoints can be used.
