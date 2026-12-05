@@ -11,7 +11,7 @@ router.use(verifyIdentity)
 
 router.get('/playback', async (req, res, next) => {
   try {
-    const item = await PlaybackState.findOne({ userId: req.identity.userId }).populate('episodeId').lean()
+    const item = await PlaybackState.findOne({ userId: req.identity.userId }).populate({ path: 'episodeId', populate: { path: 'podcastId' } }).lean()
     res.json({ success: true, data: item })
   } catch (error) {
     next(error)
