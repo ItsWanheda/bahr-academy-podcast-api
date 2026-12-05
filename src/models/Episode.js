@@ -22,6 +22,7 @@ const episodeSchema = new mongoose.Schema({
   audioUrl: { type: String, required: true },
   storagePath: { type: String, default: '' },
   durationSeconds: { type: Number, default: 0, min: 0 },
+  playCount: { type: Number, default: 0, min: 0 },
   fileSizeBytes: { type: Number, default: 0, min: 0 },
   mimeType: { type: String, default: '' },
   chapters: { type: [chapterSchema], default: [] },
