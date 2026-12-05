@@ -19,6 +19,7 @@ const episodeSchema = new mongoose.Schema({
   description: { type: String, default: '', maxlength: 10000 },
   coverImageUrl: { type: String, default: '' },
   audioSource: { type: String, enum: ['external', 'supabase'], required: true },
+  mediaType: { type: String, enum: ['audio', 'video'], default: 'audio' },
   audioUrl: { type: String, required: true },
   storagePath: { type: String, default: '' },
   durationSeconds: { type: Number, default: 0, min: 0 },
