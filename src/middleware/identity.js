@@ -39,16 +39,16 @@ function findIdentity(value, depth = 0) {
 
 export async function verifyIdentity(req, res, next) {
   const authorization = req.headers.authorization || ''
-  const token = authorization.replace(/^Bearer\\s+/i, '').trim()
+  const token = authorization.replace(/^Bearer\s+/i, '').trim()
   if (!token) return res.status(401).json({ success: false, message: 'احراز هویت الزامی است' })
 
-  const baseUrl = (process.env.LEGACY_API_BASE_URL || '').replace(/\\/+$/, '')
+  const baseUrl = (process.env.LEGACY_API_BASE_URL || '').replace(/\/+$/, '')
   const profilePath = process.env.LEGACY_USER_PROFILE_PATH || '/SharePanel/GetProfileInfo'
   if (!baseUrl) return res.status(503).json({ success: false, message: 'سرویس احراز هویت تنظیم نشده است' })
 
   try {
-    const response = await fetch(new URL(profilePath, `${baseUrl}/`), {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    const response = await fetch(new URL(profilePath, baseUrl + '/'), {
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
       signal: AbortSignal.timeout(8000)
     })
     if (!response.ok) return res.status(401).json({ success: false, message: 'نشست کاربری معتبر نیست' })
