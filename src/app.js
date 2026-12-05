@@ -55,8 +55,8 @@ app.use(async (req, res, next) => {
 
 app.use('/api/v1', publicRoutes)
 app.use('/api/v1/me', listenerRoutes)
-app.use('/api/v1/admin', adminRoutes)
 app.use('/api/v1/admin/rss', rssRoutes)
+app.use('/api/v1/admin', adminRoutes)
 
 app.use((req, res) => {
   res.status(404).json({
