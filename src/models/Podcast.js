@@ -6,6 +6,7 @@ const podcastSchema = new mongoose.Schema({
   description: { type: String, default: '', maxlength: 10000 },
   coverImageUrl: { type: String, default: '' },
   sourceType: { type: String, enum: ['academy', 'external'], required: true },
+  contentMode: { type: String, enum: ['series', 'single'], default: 'series' },
   rssFeedUrl: { type: String, default: '' },
   publisherName: { type: String, default: '' },
   language: { type: String, default: 'fa' },
