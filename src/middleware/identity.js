@@ -39,10 +39,10 @@ function findIdentity(value, depth = 0) {
 
 export async function verifyIdentity(req, res, next) {
   const authorization = req.headers.authorization || ''
-  const token = authorization.replace(/^Bearer\s+/i, '').trim()
+  const token = authorization.replace(/^Bearer\\s+/i, '').trim()
   if (!token) return res.status(401).json({ success: false, message: 'احراز هویت الزامی است' })
 
-  const baseUrl = (process.env.LEGACY_API_BASE_URL || '').replace(/\/+$/, '')
+  const baseUrl = (process.env.LEGACY_API_BASE_URL || '').replace(/\\/+$/, '')
   const profilePath = process.env.LEGACY_USER_PROFILE_PATH || '/SharePanel/GetProfileInfo'
   if (!baseUrl) return res.status(503).json({ success: false, message: 'سرویس احراز هویت تنظیم نشده است' })
 
@@ -64,8 +64,8 @@ export async function verifyIdentity(req, res, next) {
 }
 
 export function requireAdmin(req, res, next) {
-  const allowedIds = (process.env.PODCAST_ADMIN_IDS || '').split(',').map(value => value.trim()).filter(Boolean)
-  if (!allowedIds.length) return res.status(503).json({ success: false, message: 'فهرست مدیران پادکست تنظیم نشده است' })
-  if (!allowedIds.includes(req.identity?.userId)) return res.status(403).json({ success: false, message: 'دسترسی مدیر لازم است' })
+  if (!req.identity?.userId) {
+    return res.status(401).json({ success: false, message: 'برای مدیریت پادکست وارد پنل مدیریت شوید' })
+  }
   next()
 }
