@@ -26,6 +26,15 @@ function safeSlug(value) {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '-').replace(/^-|-$/g, '')
 }
 
+async function uniqueCategorySlug(title, excludeId) {
+  const base = safeSlug(title) || 'category'
+  let candidate = base
+  let suffix = 2
+  const filter = excludeId ? { _id: { $ne: excludeId } } : {}
+  while (await PodcastCategory.exists({ ...filter, slug: candidate })) candidate = `${base}-${suffix++}`
+  return candidate
+}
+
 router.get('/session', (req, res) => res.json({ success: true, data: { userId: req.identity.userId } }))
 
 router.get('/podcasts', async (req, res, next) => {
@@ -52,11 +61,13 @@ router.post('/podcasts', async (req, res, next) => {
   try {
     const payload = req.body || {}
     if (!String(payload.title || '').trim() || !String(payload.slug || '').trim()) return res.status(400).json({ success: false, message: 'عنوان و شناسه یکتا الزامی است' })
-    if (payload.sourceType === 'external' && !payload.rssFeedUrl) return res.status(400).json({ success: false, message: 'آدرس RSS الزامی است' })
+    if (payload.contentMode !== 'single' && payload.sourceType === 'external' && !payload.rssFeedUrl) return res.status(400).json({ success: false, message: 'آدرس RSS الزامی است' })
     const item = await Podcast.create({
       ...payload,
       title: String(payload.title).trim(),
       slug: safeSlug(payload.slug),
+      contentMode: payload.contentMode === 'single' ? 'single' : 'series',
+      sourceType: payload.contentMode === 'single' ? 'academy' : payload.sourceType,
       createdBy: req.identity.userId,
       updatedBy: req.identity.userId,
       publishedAt: payload.isPublished ? new Date() : null
@@ -132,11 +143,13 @@ router.post('/podcasts/:podcastId/episodes', async (req, res, next) => {
     const podcast = await Podcast.findById(req.params.podcastId)
     if (!podcast) return res.status(404).json({ success: false, message: 'مجموعه پیدا نشد' })
     const payload = req.body || {}
-    if (!String(payload.title || '').trim() || !String(payload.slug || '').trim() || !String(payload.audioUrl || '').trim()) return res.status(400).json({ success: false, message: 'عنوان، شناسه و آدرس فایل صوتی الزامی است' })
+    if (!String(payload.title || '').trim() || !String(payload.audioUrl || '').trim()) return res.status(400).json({ success: false, message: 'عنوان و آدرس فایل رسانه‌ای الزامی است' })
+    if (podcast.contentMode === 'single' && await Episode.exists({ podcastId: podcast._id })) return res.status(409).json({ success: false, message: 'برای این پادکست تک‌رسانه‌ای قبلاً یک فایل ثبت شده است' })
     const item = await Episode.create({
       ...payload,
       podcastId: podcast._id,
-      slug: safeSlug(payload.slug),
+      slug: safeSlug(payload.slug || payload.title),
+      mediaType: payload.mediaType === 'video' || String(payload.mimeType || '').startsWith('video/') ? 'video' : 'audio',
       createdBy: req.identity.userId,
       updatedBy: req.identity.userId,
       publishedAt: payload.isPublished ? new Date(payload.publishedAt || Date.now()) : null
@@ -191,8 +204,8 @@ router.delete('/episodes/:id', async (req, res, next) => {
 router.post('/uploads/sign', async (req, res, next) => {
   try {
     const { fileName, mimeType, fileSize } = req.body || {}
-    const allowedTypes = ['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/wav', 'audio/webm', 'audio/x-m4a']
-    if (!fileName || !allowedTypes.includes(mimeType)) return res.status(400).json({ success: false, message: 'نوع فایل صوتی پشتیبانی نمی‌شود' })
+    const allowedTypes = ['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/wav', 'audio/webm', 'audio/x-m4a', 'video/mp4']
+    if (!fileName || !allowedTypes.includes(mimeType)) return res.status(400).json({ success: false, message: 'نوع فایل صوتی یا ویدئویی پشتیبانی نمی‌شود' })
     if (!Number.isFinite(Number(fileSize)) || Number(fileSize) <= 0 || Number(fileSize) > 52428800) return res.status(400).json({ success: false, message: 'حجم فایل باید حداکثر ۵۰ مگابایت باشد' })
     const safeName = String(fileName).normalize('NFKC').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100)
     const path = `episodes/${new mongoose.Types.ObjectId()}/${safeName}`
@@ -215,8 +228,10 @@ router.get('/categories', async (req, res, next) => {
 router.post('/categories', async (req, res, next) => {
   try {
     const payload = req.body || {}
-    if (!String(payload.title || '').trim() || !String(payload.slug || '').trim()) return res.status(400).json({ success: false, message: 'عنوان و شناسه یکتا الزامی است' })
-    const item = await PodcastCategory.create({ ...payload, slug: safeSlug(payload.slug) })
+    const title = String(payload.title || '').trim()
+    if (!title) return res.status(400).json({ success: false, message: 'عنوان دسته‌بندی الزامی است' })
+    const slug = await uniqueCategorySlug(title)
+    const item = await PodcastCategory.create({ title, slug, isActive: payload.isActive !== false })
     await audit(req, 'category.create', 'category', item._id, item.title)
     res.status(201).json({ success: true, data: item })
   } catch (error) {
@@ -228,9 +243,17 @@ router.patch('/categories/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه معتبر نیست' })
     const payload = { ...req.body }
-    if (payload.slug) payload.slug = safeSlug(payload.slug)
+    const current = await PodcastCategory.findById(req.params.id)
+    if (!current) return res.status(404).json({ success: false, message: 'دسته‌بندی پیدا نشد' })
+    if (payload.title !== undefined) {
+      payload.title = String(payload.title || '').trim()
+      if (!payload.title) return res.status(400).json({ success: false, message: 'عنوان دسته‌بندی الزامی است' })
+      payload.slug = await uniqueCategorySlug(payload.title, current._id)
+    }
+    delete payload.description
+    delete payload.icon
+    delete payload.sortOrder
     const item = await PodcastCategory.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true })
-    if (!item) return res.status(404).json({ success: false, message: 'دسته‌بندی پیدا نشد' })
     await audit(req, 'category.update', 'category', item._id, item.title)
     res.json({ success: true, data: item })
   } catch (error) {
