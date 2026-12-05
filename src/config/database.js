@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import Podcast from '../models/Podcast.js'
 
 let connectionPromise
 let indexesPromise
@@ -23,7 +24,17 @@ export async function connectDatabase() {
 
   await connectionPromise
   if (!indexesPromise) {
-    indexesPromise = Promise.all(Object.values(mongoose.models).map(model => model.createIndexes())).catch(error => {
+    indexesPromise = (async () => {
+      const existingIndexes = await Podcast.collection.listIndexes().toArray()
+      const legacyTextIndex = existingIndexes.find(index =>
+        index.name === 'title_text_description_text' &&
+        index.key?.title === 'text' &&
+        index.key?.description === 'text' &&
+        index.language_override !== 'textLanguage'
+      )
+      if (legacyTextIndex) await Podcast.collection.dropIndex(legacyTextIndex.name)
+      await Promise.all(Object.values(mongoose.models).map(model => model.createIndexes()))
+    })().catch(error => {
       indexesPromise = null
       throw error
     })
