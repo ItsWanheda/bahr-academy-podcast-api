@@ -78,6 +78,27 @@ router.get('/podcasts/:slug', async (req, res, next) => {
   }
 })
 
+router.get('/episodes', async (req, res, next) => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1)
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 18))
+    const filter = { isPublished: true }
+    if (req.query.search) filter.$text = { $search: String(req.query.search).slice(0, 100) }
+    if (req.query.category) {
+      const podcasts = await Podcast.find({ isPublished: true, categoryIds: req.query.category }).select('_id').lean()
+      filter.podcastId = { $in: podcasts.map(item => item._id) }
+    }
+    const sort = req.query.sort === 'popular' ? { playCount: -1, publishedAt: -1 } : { publishedAt: -1, createdAt: -1 }
+    const [items, total] = await Promise.all([
+      Episode.find(filter).populate('podcastId', 'title slug coverImageUrl categoryIds').sort(sort).skip((page - 1) * limit).limit(limit).lean(),
+      Episode.countDocuments(filter)
+    ])
+    res.json({ success: true, data: { items, total, page, limit, hasMore: page * limit < total } })
+  } catch (error) {
+    next(error)
+  }
+})
+
 router.get('/episodes/popular', async (req, res, next) => {
   try {
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 30))
