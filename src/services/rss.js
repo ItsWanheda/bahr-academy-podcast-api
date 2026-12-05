@@ -1,6 +1,7 @@
 import dns from 'node:dns/promises'
 import net from 'node:net'
 import Parser from 'rss-parser'
+import Episode from '../models/Episode.js'
 
 const parser = new Parser({
   timeout: 10000,
@@ -71,8 +72,10 @@ function slugify(value) {
 
 export async function syncRssFeed(podcast) {
   const feed = await fetchFeed(podcast.rssFeedUrl)
-  let synced = 0
-  for (const [index, item] of (feed.items || []).entries()) {
+  const items = (feed.items || []).slice(0, 200)
+  const operations = []
+
+  for (const [index, item] of items.entries()) {
     const audioUrl = item.enclosure?.url || item.enclosure?.url?.href || ''
     if (!audioUrl || !/^https?:\/\//i.test(audioUrl)) continue
     const title = String(item.title || `اپیزود ${index + 1}`).slice(0, 180)
@@ -83,30 +86,38 @@ export async function syncRssFeed(podcast) {
     const durationSeconds = parseDuration(item.itunes?.duration || item.duration)
     const episodeNumber = Number(item.itunes?.episode || item.episode || 0) || null
     const seasonNumber = Number(item.itunes?.season || item.season || 0) || null
-    const filter = { podcastId: podcast._id, externalGuid }
-    await (await import('../models/Episode.js')).default.findOneAndUpdate(
-      filter,
-      {
-        $set: {
-          podcastId: podcast._id,
-          title,
-          slug: `${slug}-${Buffer.from(externalGuid).toString('base64url').slice(0, 8).toLowerCase()}`,
-          description: String(item.contentSnippet || item.content || item.summary || '').slice(0, 10000),
-          coverImageUrl: image || '',
-          audioSource: 'external',
-          audioUrl,
-          storagePath: '',
-          durationSeconds,
-          episodeNumber,
-          seasonNumber,
-          publishedAt: publishedAt && !Number.isNaN(publishedAt.getTime()) ? publishedAt : null,
-          isPublished: true,
-          externalGuid
-        }
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    )
-    synced += 1
+
+    operations.push({
+      updateOne: {
+        filter: { podcastId: podcast._id, externalGuid },
+        update: {
+          $set: {
+            podcastId: podcast._id,
+            title,
+            slug: `${slug}-${Buffer.from(externalGuid).toString('base64url').slice(0, 8).toLowerCase()}`,
+            description: String(item.contentSnippet || item.content || item.summary || '').slice(0, 10000),
+            coverImageUrl: image || '',
+            audioSource: 'external',
+            audioUrl,
+            storagePath: '',
+            durationSeconds,
+            episodeNumber,
+            seasonNumber,
+            publishedAt: publishedAt && !Number.isNaN(publishedAt.getTime()) ? publishedAt : null,
+            isPublished: true,
+            externalGuid
+          }
+        },
+        upsert: true
+      }
+    })
   }
-  return { title: feed.title || podcast.title, synced, itemCount: (feed.items || []).length }
+
+  if (operations.length) await Episode.bulkWrite(operations, { ordered: false })
+  return {
+    title: feed.title || podcast.title,
+    synced: operations.length,
+    itemCount: (feed.items || []).length,
+    truncated: (feed.items || []).length > 200
+  }
 }
