@@ -19,6 +19,9 @@ const podcastSchema = new mongoose.Schema({
 }, { timestamps: true })
 
 podcastSchema.index({ isPublished: 1, publishedAt: -1 })
-podcastSchema.index({ title: 'text', description: 'text' })
+podcastSchema.index(
+  { title: 'text', description: 'text' },
+  { name: 'title_text_description_text', default_language: 'none', language_override: 'textLanguage' }
+)
 
 export default mongoose.models.Podcast || mongoose.model('Podcast', podcastSchema)
