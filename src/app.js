@@ -3,6 +3,9 @@ import cors from 'cors'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
 import { connectDatabase } from './config/database.js'
+import publicRoutes from './routes/public.js'
+import listenerRoutes from './routes/listener.js'
+import adminRoutes from './routes/admin.js'
 
 const app = express()
 
@@ -32,6 +35,14 @@ app.use(rateLimit({
   legacyHeaders: false
 }))
 
+app.get('/api/v1/health', (req, res) => {
+  res.status(200).json({
+    success: true,
+    service: 'bahr-academy-podcast-api',
+    status: 'healthy'
+  })
+})
+
 app.use(async (req, res, next) => {
   try {
     await connectDatabase()
@@ -41,13 +52,9 @@ app.use(async (req, res, next) => {
   }
 })
 
-app.get('/api/v1/health', (req, res) => {
-  res.status(200).json({
-    success: true,
-    service: 'bahr-academy-podcast-api',
-    status: 'healthy'
-  })
-})
+app.use('/api/v1', publicRoutes)
+app.use('/api/v1/me', listenerRoutes)
+app.use('/api/v1/admin', adminRoutes)
 
 app.use((req, res) => {
   res.status(404).json({
