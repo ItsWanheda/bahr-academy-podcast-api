@@ -1,0 +1,257 @@
+import { Router } from 'express'
+import mongoose from 'mongoose'
+import { verifyIdentity, requireAdmin } from '../middleware/identity.js'
+import Podcast from '../models/Podcast.js'
+import Episode from '../models/Episode.js'
+import PodcastCategory from '../models/PodcastCategory.js'
+import AdminAuditLog from '../models/AdminAuditLog.js'
+import { createAudioUpload, deleteAudio } from '../services/supabaseStorage.js'
+
+const router = Router()
+router.use(verifyIdentity, requireAdmin)
+
+async function audit(req, action, resourceType, resourceId = '', summary = '', metadata = {}) {
+  await AdminAuditLog.create({
+    actorId: req.identity.userId,
+    action,
+    resourceType,
+    resourceId: String(resourceId || ''),
+    summary,
+    metadata,
+    ipAddress: req.ip || ''
+  })
+}
+
+function safeSlug(value) {
+  return String(value || '').trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '-').replace(/^-|-$/g, '')
+}
+
+router.get('/session', (req, res) => res.json({ success: true, data: { userId: req.identity.userId } }))
+
+router.get('/podcasts', async (req, res, next) => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1)
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10))
+    const filter = {}
+    if (req.query.search) filter.$text = { $search: String(req.query.search).slice(0, 100) }
+    if (req.query.status === 'published') filter.isPublished = true
+    if (req.query.status === 'draft') filter.isPublished = false
+    const [items, total] = await Promise.all([
+      Podcast.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      Podcast.countDocuments(filter)
+    ])
+    const counts = await Episode.aggregate([{ $match: { podcastId: { $in: items.map(item => item._id) } } }, { $group: { _id: '$podcastId', count: { $sum: 1 } } }])
+    const countMap = new Map(counts.map(item => [String(item._id), item.count]))
+    res.json({ success: true, data: { items: items.map(item => ({ ...item, episodeCount: countMap.get(String(item._id)) || 0 })), total, page, limit } })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.post('/podcasts', async (req, res, next) => {
+  try {
+    const payload = req.body || {}
+    if (!String(payload.title || '').trim() || !String(payload.slug || '').trim()) return res.status(400).json({ success: false, message: 'عنوان و شناسه یکتا الزامی است' })
+    if (payload.sourceType === 'external' && !payload.rssFeedUrl) return res.status(400).json({ success: false, message: 'آدرس RSS الزامی است' })
+    const item = await Podcast.create({
+      ...payload,
+      title: String(payload.title).trim(),
+      slug: safeSlug(payload.slug),
+      createdBy: req.identity.userId,
+      updatedBy: req.identity.userId,
+      publishedAt: payload.isPublished ? new Date() : null
+    })
+    await audit(req, 'podcast.create', 'podcast', item._id, item.title)
+    res.status(201).json({ success: true, data: item })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/podcasts/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه معتبر نیست' })
+    const item = await Podcast.findById(req.params.id).lean()
+    if (!item) return res.status(404).json({ success: false, message: 'مجموعه پیدا نشد' })
+    res.json({ success: true, data: item })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.patch('/podcasts/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه معتبر نیست' })
+    const payload = { ...req.body, updatedBy: req.identity.userId }
+    if (payload.slug) payload.slug = safeSlug(payload.slug)
+    if (payload.isPublished && !payload.publishedAt) payload.publishedAt = new Date()
+    const item = await Podcast.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true })
+    if (!item) return res.status(404).json({ success: false, message: 'مجموعه پیدا نشد' })
+    await audit(req, 'podcast.update', 'podcast', item._id, item.title)
+    res.json({ success: true, data: item })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.delete('/podcasts/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه معتبر نیست' })
+    const item = await Podcast.findById(req.params.id)
+    if (!item) return res.status(404).json({ success: false, message: 'مجموعه پیدا نشد' })
+    const episodes = await Episode.find({ podcastId: item._id }).select('storagePath').lean()
+    await Promise.all(episodes.map(episode => episode.storagePath ? deleteAudio(episode.storagePath) : Promise.resolve()))
+    await Episode.deleteMany({ podcastId: item._id })
+    await item.deleteOne()
+    await audit(req, 'podcast.delete', 'podcast', item._id, item.title)
+    res.json({ success: true })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/podcasts/:podcastId/episodes', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.podcastId)) return res.status(400).json({ success: false, message: 'شناسه مجموعه معتبر نیست' })
+    const page = Math.max(1, Number(req.query.page) || 1)
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20))
+    const filter = { podcastId: req.params.podcastId }
+    const [items, total] = await Promise.all([
+      Episode.find(filter).sort({ publishedAt: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      Episode.countDocuments(filter)
+    ])
+    res.json({ success: true, data: { items, total, page, limit } })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.post('/podcasts/:podcastId/episodes', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.podcastId)) return res.status(400).json({ success: false, message: 'شناسه مجموعه معتبر نیست' })
+    const podcast = await Podcast.findById(req.params.podcastId)
+    if (!podcast) return res.status(404).json({ success: false, message: 'مجموعه پیدا نشد' })
+    const payload = req.body || {}
+    if (!String(payload.title || '').trim() || !String(payload.slug || '').trim() || !String(payload.audioUrl || '').trim()) return res.status(400).json({ success: false, message: 'عنوان، شناسه و آدرس فایل صوتی الزامی است' })
+    const item = await Episode.create({
+      ...payload,
+      podcastId: podcast._id,
+      slug: safeSlug(payload.slug),
+      createdBy: req.identity.userId,
+      updatedBy: req.identity.userId,
+      publishedAt: payload.isPublished ? new Date(payload.publishedAt || Date.now()) : null
+    })
+    await audit(req, 'episode.create', 'episode', item._id, item.title)
+    res.status(201).json({ success: true, data: item })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.patch('/episodes/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه معتبر نیست' })
+    const payload = { ...req.body, updatedBy: req.identity.userId }
+    if (payload.slug) payload.slug = safeSlug(payload.slug)
+    if (payload.isPublished && !payload.publishedAt) payload.publishedAt = new Date()
+    const item = await Episode.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true })
+    if (!item) return res.status(404).json({ success: false, message: 'اپیزود پیدا نشد' })
+    await audit(req, 'episode.update', 'episode', item._id, item.title)
+    res.json({ success: true, data: item })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.delete('/episodes/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه معتبر نیست' })
+    const item = await Episode.findById(req.params.id)
+    if (!item) return res.status(404).json({ success: false, message: 'اپیزود پیدا نشد' })
+    if (item.storagePath) await deleteAudio(item.storagePath)
+    await item.deleteOne()
+    await audit(req, 'episode.delete', 'episode', item._id, item.title)
+    res.json({ success: true })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.post('/uploads/sign', async (req, res, next) => {
+  try {
+    const { fileName, mimeType, fileSize } = req.body || {}
+    const allowedTypes = ['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/wav', 'audio/webm', 'audio/x-m4a']
+    if (!fileName || !allowedTypes.includes(mimeType)) return res.status(400).json({ success: false, message: 'نوع فایل صوتی پشتیبانی نمی‌شود' })
+    if (!Number.isFinite(Number(fileSize)) || Number(fileSize) <= 0 || Number(fileSize) > 52428800) return res.status(400).json({ success: false, message: 'حجم فایل باید حداکثر ۵۰ مگابایت باشد' })
+    const safeName = String(fileName).normalize('NFKC').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100)
+    const path = `episodes/${new mongoose.Types.ObjectId()}/${safeName}`
+    const upload = await createAudioUpload(path)
+    res.status(201).json({ success: true, data: upload })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/categories', async (req, res, next) => {
+  try {
+    const items = await PodcastCategory.find().sort({ sortOrder: 1, title: 1 }).lean()
+    res.json({ success: true, data: { items } })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.post('/categories', async (req, res, next) => {
+  try {
+    const payload = req.body || {}
+    if (!String(payload.title || '').trim() || !String(payload.slug || '').trim()) return res.status(400).json({ success: false, message: 'عنوان و شناسه یکتا الزامی است' })
+    const item = await PodcastCategory.create({ ...payload, slug: safeSlug(payload.slug) })
+    await audit(req, 'category.create', 'category', item._id, item.title)
+    res.status(201).json({ success: true, data: item })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.patch('/categories/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه معتبر نیست' })
+    const payload = { ...req.body }
+    if (payload.slug) payload.slug = safeSlug(payload.slug)
+    const item = await PodcastCategory.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true })
+    if (!item) return res.status(404).json({ success: false, message: 'دسته‌بندی پیدا نشد' })
+    await audit(req, 'category.update', 'category', item._id, item.title)
+    res.json({ success: true, data: item })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.delete('/categories/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه معتبر نیست' })
+    const item = await PodcastCategory.findByIdAndDelete(req.params.id)
+    if (!item) return res.status(404).json({ success: false, message: 'دسته‌بندی پیدا نشد' })
+    await Podcast.updateMany({ categoryIds: item._id }, { $pull: { categoryIds: item._id } })
+    await audit(req, 'category.delete', 'category', item._id, item.title)
+    res.json({ success: true })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/audit-logs', async (req, res, next) => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1)
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20))
+    const [items, total] = await Promise.all([
+      AdminAuditLog.find().sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      AdminAuditLog.countDocuments()
+    ])
+    res.json({ success: true, data: { items, total, page, limit } })
+  } catch (error) {
+    next(error)
+  }
+})
+
+export default router
