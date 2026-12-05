@@ -27,6 +27,7 @@ const episodeSchema = new mongoose.Schema({
   chapters: { type: [chapterSchema], default: [] },
   transcript: { type: [transcriptSegmentSchema], default: [] },
   transcriptAvailable: { type: Boolean, default: false },
+  waveformPeaks: { type: [Number], default: [] },
   episodeNumber: { type: Number, default: null, min: 0 },
   seasonNumber: { type: Number, default: null, min: 0 },
   publishedAt: { type: Date, default: null },
