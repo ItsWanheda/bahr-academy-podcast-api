@@ -251,6 +251,52 @@ router.delete('/categories/:id', async (req, res, next) => {
   }
 })
 
+router.get('/analytics', async (req, res, next) => {
+  try {
+    const [
+      podcastCount,
+      publishedPodcastCount,
+      episodeCount,
+      publishedEpisodeCount,
+      categoryCount,
+      playSummary,
+      topEpisodes,
+      recentEpisodes
+    ] = await Promise.all([
+      Podcast.countDocuments(),
+      Podcast.countDocuments({ isPublished: true }),
+      Episode.countDocuments(),
+      Episode.countDocuments({ isPublished: true }),
+      PodcastCategory.countDocuments({ isActive: true }),
+      Episode.aggregate([{ $group: { _id: null, totalPlays: { $sum: '$playCount' } } }]),
+      Episode.aggregate([
+        { $match: { isPublished: true } },
+        { $sort: { playCount: -1, publishedAt: -1 } },
+        { $limit: 10 },
+        { $lookup: { from: 'podcasts', localField: 'podcastId', foreignField: '_id', as: 'podcast' } },
+        { $unwind: { path: '$podcast', preserveNullAndEmptyArrays: true } },
+        { $project: { title: 1, playCount: 1, durationSeconds: 1, publishedAt: 1, podcastTitle: '$podcast.title' } }
+      ]),
+      Episode.find().sort({ createdAt: -1 }).limit(8).populate('podcastId', 'title').lean()
+    ])
+    res.json({
+      success: true,
+      data: {
+        podcastCount,
+        publishedPodcastCount,
+        episodeCount,
+        publishedEpisodeCount,
+        categoryCount,
+        totalPlays: playSummary[0]?.totalPlays || 0,
+        topEpisodes,
+        recentEpisodes
+      }
+    })
+  } catch (error) {
+    next(error)
+  }
+})
+
 router.get('/audit-logs', async (req, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1)
