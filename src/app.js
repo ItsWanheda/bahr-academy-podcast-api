@@ -43,6 +43,25 @@ app.get('/api/v1/health', (req, res) => {
   })
 })
 
+app.get('/api/v1/ready', async (req, res) => {
+  try {
+    await connectDatabase()
+    res.status(200).json({
+      success: true,
+      service: 'bahr-academy-podcast-api',
+      status: 'ready',
+      database: 'connected'
+    })
+  } catch {
+    res.status(503).json({
+      success: false,
+      service: 'bahr-academy-podcast-api',
+      status: 'not_ready',
+      database: 'disconnected'
+    })
+  }
+})
+
 app.use(async (req, res, next) => {
   try {
     await connectDatabase()
