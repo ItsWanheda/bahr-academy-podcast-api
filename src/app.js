@@ -52,7 +52,13 @@ app.get('/api/v1/ready', async (req, res) => {
       status: 'ready',
       database: 'connected'
     })
-  } catch {
+  } catch (error) {
+    console.error('[podcast-api] readiness check failed', {
+      name: error?.name,
+      message: error?.message,
+      code: error?.code,
+      stack: error?.stack
+    })
     res.status(503).json({
       success: false,
       service: 'bahr-academy-podcast-api',
@@ -85,6 +91,15 @@ app.use((req, res) => {
 
 app.use((error, req, res, next) => {
   const status = error.statusCode || 500
+  console.error('[podcast-api] request failed', {
+    method: req.method,
+    path: req.originalUrl,
+    status,
+    name: error?.name,
+    message: error?.message,
+    code: error?.code,
+    stack: error?.stack
+  })
   res.status(status).json({
     success: false,
     message: status >= 500 ? 'خطای داخلی سرور' : error.message
