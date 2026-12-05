@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 
 let connectionPromise
+let indexesPromise
 
 export async function connectDatabase() {
   if (mongoose.connection.readyState === 1) return mongoose.connection
@@ -21,5 +22,12 @@ export async function connectDatabase() {
   }
 
   await connectionPromise
+  if (!indexesPromise) {
+    indexesPromise = Promise.all(Object.values(mongoose.models).map(model => model.createIndexes())).catch(error => {
+      indexesPromise = null
+      throw error
+    })
+  }
+  await indexesPromise
   return mongoose.connection
 }
