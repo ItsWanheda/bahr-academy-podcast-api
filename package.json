@@ -10,7 +10,8 @@
     "dev": "vercel dev",
     "start": "node server.js",
     "check": "node --check api/index.js && node --check server.js && node --check src/app.js && node --check src/config/database.js && node --check src/middleware/identity.js && node --check src/services/rss.js && node --check src/services/supabaseStorage.js && node --check src/routes/admin.js && node --check src/routes/public.js && node --check src/routes/listener.js && node --check src/routes/rss.js",
-    "deploy": "vercel --prod"
+    "deploy": "vercel --prod",
+    "smoke": "node scripts/smoke-test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
