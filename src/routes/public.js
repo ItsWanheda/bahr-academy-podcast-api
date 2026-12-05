@@ -28,7 +28,14 @@ router.get('/podcasts', async (req, res, next) => {
       Podcast.countDocuments(filter)
     ])
     const podcastIds = items.map(item => item._id)
-    const episodes = await Episode.find({ podcastId: { $in: podcastIds }, isPublished: true }).sort({ publishedAt: -1 }).lean()
+    const [episodes, episodeCounts] = await Promise.all([
+      Episode.find({ podcastId: { $in: podcastIds }, isPublished: true }).sort({ publishedAt: -1 }).lean(),
+      Episode.aggregate([
+        { $match: { podcastId: { $in: podcastIds }, isPublished: true } },
+        { $group: { _id: '$podcastId', count: { $sum: 1 } } }
+      ])
+    ])
+    const countMap = new Map(episodeCounts.map(item => [String(item._id), item.count]))
     const grouped = new Map()
     for (const episode of episodes) {
       const key = String(episode.podcastId)
@@ -42,7 +49,7 @@ router.get('/podcasts', async (req, res, next) => {
         items: items.map(item => ({
           ...item,
           episodes: grouped.get(String(item._id)) || [],
-          episodeCount: grouped.get(String(item._id))?.length || 0
+          episodeCount: countMap.get(String(item._id)) || 0
         })),
         total,
         page,
@@ -66,6 +73,25 @@ router.get('/podcasts/:slug', async (req, res, next) => {
       Episode.countDocuments(filter)
     ])
     res.json({ success: true, data: { ...podcast, items, total, page, limit } })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/episodes/popular', async (req, res, next) => {
+  try {
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 30))
+    const filter = { isPublished: true }
+    if (req.query.search) filter.$text = { $search: String(req.query.search).slice(0, 100) }
+    if (req.query.category) {
+      const podcasts = await Podcast.find({ isPublished: true, categoryIds: req.query.category }).select('_id').lean()
+      filter.podcastId = { $in: podcasts.map(item => item._id) }
+    }
+    const [items, total] = await Promise.all([
+      Episode.find(filter).populate('podcastId', 'title slug coverImageUrl categoryIds').sort({ playCount: -1, publishedAt: -1 }).limit(limit).lean(),
+      Episode.countDocuments(filter)
+    ])
+    res.json({ success: true, data: { items, total, limit } })
   } catch (error) {
     next(error)
   }
