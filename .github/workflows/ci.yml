@@ -1,0 +1,19 @@
+name: Podcast API checks
+
+on:
+  push:
+    branches:
+      - feat/podcast-api
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run check
+      - run: find api src -type f -name '*.js' -print0 | xargs -0 -n1 node --check
