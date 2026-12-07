@@ -68,6 +68,15 @@ test('server challenge validator identifies the three seeded defects', () => {
   assert.deepEqual(issues.map(issue => issue.id), ['loop-boundary', 'denominator', 'empty-input'])
 })
 
+test('validator ignores strings, comments and regular expressions when reading code structure', () => {
+  const spoofedString = `const fake = "function calculateAverage(scores) { if (scores.length === 0) { return null; } let total = 0; for (let i = 0; i < scores.length; i++) { total += scores[i]; } return total / scores.length; }"`
+  const spoofedComment = `// function calculateAverage(scores) { if (scores.length === 0) { return null; } let total = 0; for (let i = 0; i < scores.length; i++) { total += scores[i]; } return total / scores.length; }`
+  const spoofedRegex = `const fake = /function calculateAverage\\(scores\\) \\{ if \\(scores\\.length === 0\\) \\{ return null; \\} let total = 0; for \\(let i = 0; i < scores\\.length; i\\+\\+\\) \\{ total \\+= scores\\[i\\]; \\} return total \\/ scores\\.length; \\}/`
+  for (const code of [spoofedString, spoofedComment, spoofedRegex]) {
+    assert.ok(evaluateChallengeCode('local-js-debug-001', code).some(issue => issue.id === 'function'))
+  }
+})
+
 test('unknown challenges are rejected', () => {
   assert.throws(() => evaluateChallengeCode('untrusted-challenge', 'return true'), { statusCode: 404 })
 })

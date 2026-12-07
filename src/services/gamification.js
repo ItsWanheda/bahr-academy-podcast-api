@@ -479,37 +479,201 @@ export async function submitQuizAttempt(userId, quizId, attemptId, answers) {
   return result
 }
 
+function removeNonCodeJavaScript(source) {
+  let output = ''
+  let state = 'code'
+  let escaped = false
+  let regexClass = false
+  let lastToken = ''
+
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index]
+    const following = source[index + 1]
+
+    if (state === 'line-comment') {
+      output += character === '\n' ? '\n' : ' '
+      if (character === '\n') state = 'code'
+      continue
+    }
+
+    if (state === 'block-comment') {
+      output += character === '\n' ? '\n' : ' '
+      if (character === '*' && following === '/') {
+        output += ' '
+        index += 1
+        state = 'code'
+      }
+      continue
+    }
+
+    if (state === 'single' || state === 'double' || state === 'template') {
+      output += character === '\n' ? '\n' : ' '
+      if (escaped) {
+        escaped = false
+        continue
+      }
+      if (character === '\\') {
+        escaped = true
+        continue
+      }
+      if ((state === 'single' && character === "'") ||
+          (state === 'double' && character === '"') ||
+          (state === 'template' && character === String.fromCharCode(96))) {
+        state = 'code'
+        lastToken = 'literal'
+      }
+      continue
+    }
+
+    if (state === 'regex') {
+      output += character === '\n' ? '\n' : ' '
+      if (escaped) {
+        escaped = false
+        continue
+      }
+      if (character === '\\') {
+        escaped = true
+        continue
+      }
+      if (character === '[') regexClass = true
+      else if (character === ']') regexClass = false
+      else if (character === '/' && !regexClass) state = 'regex-flags'
+      continue
+    }
+
+    if (state === 'regex-flags') {
+      if (/[a-z]/i.test(character)) {
+        output += ' '
+        continue
+      }
+      state = 'code'
+      index -= 1
+      continue
+    }
+
+    if (character === '/' && following === '/') {
+      output += '  '
+      index += 1
+      state = 'line-comment'
+      continue
+    }
+    if (character === '/' && following === '*') {
+      output += '  '
+      index += 1
+      state = 'block-comment'
+      continue
+    }
+    if (character === "'" || character === '"' || character === String.fromCharCode(96)) {
+      output += ' '
+      state = character === "'" ? 'single' : character === '"' ? 'double' : 'template'
+      escaped = false
+      continue
+    }
+
+    if (character === '/') {
+      const regexCanStart = !lastToken ||
+        ['=', '(', '[', '{', ':', ',', ';', '!', '?', '&', '|', '+', '-', '*', '%', '^', '~', '<', '>'].includes(lastToken) ||
+        ['return', 'case', 'throw', 'else', 'do', 'typeof', 'void', 'new', 'in', 'of', 'yield', 'await', 'instanceof'].includes(lastToken)
+      if (regexCanStart) {
+        output += ' '
+        state = 'regex'
+        regexClass = false
+        escaped = false
+        continue
+      }
+    }
+
+    if (/\s/.test(character)) {
+      output += character
+      continue
+    }
+
+    if (/[a-z_$]/i.test(character)) {
+      const word = source.slice(index).match(/^[a-z_$][a-z0-9_$]*/i)?.[0]
+      if (word) {
+        output += word
+        index += word.length - 1
+        lastToken = word
+        continue
+      }
+    }
+
+    output += character
+    lastToken = character
+  }
+
+  return output
+}
+
+function matchingBraceEnd(source, openIndex) {
+  let depth = 0
+  for (let index = openIndex; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1
+    else if (source[index] === '}') {
+      depth -= 1
+      if (depth === 0) return index
+    }
+  }
+  return -1
+}
+
 export function evaluateChallengeCode(challengeId, code) {
   if (challengeId !== 'local-js-debug-001') throw httpError('چالش موردنظر پیدا نشد.', 404)
   const source = String(code || '').slice(0, 30000)
-  const normalized = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '')
+  const normalized = removeNonCodeJavaScript(source)
   const issues = []
-  const hasFunction = /function\s+calculateAverage\s*\(\s*scores\s*\)/.test(normalized)
-  const hasEmptyGuard = /if\s*\(\s*(?:scores\.length\s*===?\s*0|!\s*scores\.length)\s*\)\s*(?:\{\s*return\s+null\s*;?\s*\}|return\s+null\s*;?)/.test(normalized)
-  const hasAccumulator = /(?:let|var|const)\s+total\s*=\s*0\s*;?/.test(normalized)
-  const hasValidLoop = /for\s*\(\s*(?:let|var|const)\s+i\s*=\s*0\s*;\s*i\s*<\s*scores\.length\s*;\s*i\s*(?:\+\+|\+=\s*1)\s*\)/.test(normalized)
-  const hasAccumulation = /total\s*\+=\s*scores\s*\[\s*i\s*\]\s*;?/.test(normalized)
-  const hasAverageReturn = /return\s+total\s*\/\s*scores\.length\s*;?/.test(normalized)
+  const functionMatches = [...normalized.matchAll(/function\s+calculateAverage\s*\(\s*scores\s*\)\s*\{/g)]
 
-  if (!hasFunction) {
-    issues.push({ id: 'function', title: 'تابع محاسبه میانگین پیدا نشد', location: 'تعریف تابع', explanation: 'تابع باید با نام calculateAverage و ورودی scores تعریف شود.', correction: 'تابع calculateAverage(scores) را تعریف کنید.' })
+  if (functionMatches.length !== 1) {
+    issues.push({ id: 'function', title: 'تابع محاسبه میانگین پیدا نشد', location: 'تعریف تابع', explanation: 'تابع باید دقیقاً یک بار با نام calculateAverage و ورودی scores تعریف شود.', correction: 'تابع calculateAverage(scores) را تعریف کنید.' })
+    return issues
   }
-  if (/i\s*<=\s*scores\.length/.test(normalized)) {
-    issues.push({ id: 'loop-boundary', title: 'شرط حلقه یک مرحله بیشتر اجرا می‌شود', location: 'شرط حلقه for', explanation: 'اندیس آخرین خانه آرایه برابر با scores.length - 1 است.', correction: 'شرط حلقه را به i < scores.length تغییر دهید.' })
-  } else if (!hasValidLoop) {
-    issues.push({ id: 'loop-boundary', title: 'حلقه پیمایش نمرات کامل نیست', location: 'حلقه for', explanation: 'همه خانه‌های آرایه باید از اندیس صفر تا آخرین خانه پیمایش شوند.', correction: 'از حلقه for با شرط i < scores.length استفاده کنید.' })
+
+  const functionStart = functionMatches[0].index
+  const openBrace = functionStart + functionMatches[0][0].lastIndexOf('{')
+  const closeBrace = matchingBraceEnd(normalized, openBrace)
+  if (closeBrace < 0) {
+    issues.push({ id: 'function', title: 'بدنه تابع کامل نیست', location: 'تعریف تابع', explanation: 'بدنه تابع باید با آکولاد بسته شود.', correction: 'آکولاد پایانی تابع را اضافه کنید.' })
+    return issues
   }
-  if (/scores\.length\s*-\s*1/.test(normalized)) {
-    issues.push({ id: 'denominator', title: 'تقسیم بر تعداد اشتباه انجام می‌شود', location: 'عبارت return', explanation: 'میانگین باید بر تعداد نمرات تقسیم شود.', correction: 'مجموع را بر scores.length تقسیم کنید.' })
-  } else if (!hasAverageReturn) {
-    issues.push({ id: 'denominator', title: 'فرمول میانگین کامل نیست', location: 'عبارت return', explanation: 'تابع باید مجموع نمرات را بر تعداد نمرات تقسیم کند.', correction: 'عبارت return total / scores.length را استفاده کنید.' })
-  }
-  if (!hasEmptyGuard) {
+
+  const body = normalized.slice(openBrace + 1, closeBrace)
+  const emptyGuard = /^\s*if\s*\(\s*(?:scores\.length\s*===?\s*0|!\s*scores\.length)\s*\)\s*(?:\{\s*return\s+null\s*;?\s*\}|return\s+null\s*;?)/.exec(body)
+  if (!emptyGuard) {
     issues.push({ id: 'empty-input', title: 'آرایه خالی مدیریت نشده است', location: 'ابتدای تابع', explanation: 'برای آرایه خالی باید پیش از محاسبه مقدار بازگشتی مشخص شود.', correction: 'در ابتدای تابع، خالی بودن آرایه را بررسی کنید و null برگردانید.' })
   }
-  if (!hasAccumulator || !hasAccumulation) {
-    issues.push({ id: 'accumulation', title: 'مجموع نمرات به‌درستی محاسبه نمی‌شود', location: 'بدنه تابع', explanation: 'باید متغیر total از صفر آغاز شود و در هر تکرار نمره جاری به آن افزوده شود.', correction: 'متغیر total را با صفر مقداردهی و در حلقه از total += scores[i] استفاده کنید.' })
+
+  const afterGuard = emptyGuard ? body.slice(emptyGuard[0].length) : body
+  const totalInitializer = /^\s*(?:let|var|const)\s+total\s*=\s*0\s*;?/.exec(afterGuard)
+  const afterInitializer = totalInitializer ? afterGuard.slice(totalInitializer[0].length) : afterGuard
+  const loopHeader = /^\s*for\s*\(\s*(?:let|var|const)\s+i\s*=\s*0\s*;\s*i\s*<\s*scores\.length\s*;\s*i\s*(?:\+\+|\+=\s*1)\s*\)\s*\{/.exec(afterInitializer)
+
+  if (!totalInitializer || !loopHeader) {
+    issues.push({ id: 'loop-boundary', title: 'حلقه پیمایش نمرات کامل نیست', location: 'حلقه for', explanation: 'همه خانه‌های آرایه باید از اندیس صفر تا آخرین خانه پیمایش شوند.', correction: 'مجموع را از صفر آغاز کنید و از حلقه for با شرط i < scores.length استفاده کنید.' })
   }
+
+  if (loopHeader) {
+    const loopOpenBrace = afterInitializer.indexOf('{', loopHeader.index)
+    const loopCloseBrace = matchingBraceEnd(afterInitializer, loopOpenBrace)
+    if (loopCloseBrace < 0) {
+      issues.push({ id: 'accumulation', title: 'بدنه حلقه کامل نیست', location: 'بدنه حلقه for', explanation: 'بدنه حلقه باید کامل و بسته باشد.', correction: 'آکولاد پایانی حلقه را اضافه کنید.' })
+    } else {
+      const loopBody = afterInitializer.slice(loopOpenBrace + 1, loopCloseBrace)
+      if (!/^\s*total\s*\+=\s*scores\s*\[\s*i\s*\]\s*;?\s*$/.test(loopBody)) {
+        issues.push({ id: 'accumulation', title: 'مجموع نمرات به‌درستی محاسبه نمی‌شود', location: 'بدنه تابع', explanation: 'در هر تکرار باید نمره جاری به مجموع اضافه شود.', correction: 'در حلقه از total += scores[i] استفاده کنید.' })
+      }
+      const afterLoop = afterInitializer.slice(loopCloseBrace + 1)
+      if (!/^\s*return\s+total\s*\/\s*scores\.length\s*;?\s*$/.test(afterLoop)) {
+        issues.push({ id: 'denominator', title: 'فرمول میانگین کامل نیست', location: 'عبارت return', explanation: 'تابع باید مجموع نمرات را بر تعداد نمرات تقسیم کند.', correction: 'پس از پایان حلقه، عبارت return total / scores.length را استفاده کنید.' })
+      }
+    }
+  } else {
+    issues.push({ id: 'accumulation', title: 'مجموع نمرات به‌درستی محاسبه نمی‌شود', location: 'بدنه تابع', explanation: 'باید متغیر total از صفر آغاز شود و در حلقه نمرات به آن افزوده شوند.', correction: 'متغیر total را با صفر مقداردهی و در حلقه از total += scores[i] استفاده کنید.' })
+    if (!/return\s+total\s*\/\s*scores\.length\s*;?/.test(body)) {
+      issues.push({ id: 'denominator', title: 'فرمول میانگین کامل نیست', location: 'عبارت return', explanation: 'تابع باید مجموع نمرات را بر تعداد نمرات تقسیم کند.', correction: 'عبارت return total / scores.length را استفاده کنید.' })
+    }
+  }
+
   return issues
 }
 
