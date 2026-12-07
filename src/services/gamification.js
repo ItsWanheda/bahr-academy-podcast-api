@@ -200,6 +200,24 @@ async function processLearningActivity(session, {
   const countField = countFields[activityType]
   let awardedXP = 0
 
+  if (countField) {
+    const countEventKey = 'activity-count:' + activityType + ':' + String(sourceId || eventKey)
+    const counted = await GamificationReceipt.findOne({ userId, eventKey: countEventKey }).session(session)
+    if (!counted) {
+      await GamificationReceipt.create([{
+        userId,
+        eventKey: countEventKey,
+        activityType,
+        sourceId: String(sourceId || ''),
+        sourceTitle: String(sourceTitle || ''),
+        actorId,
+        reason,
+        metadata: { countOnly: true }
+      }], { session })
+      profile.activityCounts[countField] = (profile.activityCounts[countField] || 0) + 1
+    }
+  }
+
   if (rewardField && config.activitiesEnabled?.[rewardField] !== false) {
     const amount = Number(config.rewards?.[rewardField] || 0)
     const granted = await grantXPInTransaction(session, profile, {
@@ -213,10 +231,7 @@ async function processLearningActivity(session, {
       reason,
       metadata
     })
-    if (granted) {
-      awardedXP += amount
-      if (countField) profile.activityCounts[countField] = (profile.activityCounts[countField] || 0) + 1
-    }
+    if (granted) awardedXP += amount
   }
 
   for (const reward of extraRewards) {
