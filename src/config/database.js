@@ -32,8 +32,6 @@ export async function connectDatabase() {
         const existingIndexes = await Podcast.collection.listIndexes().toArray()
         const legacyTextIndex = existingIndexes.find(index =>
           index.name === 'title_text_description_text' &&
-          index.key?.title === 'text' &&
-          index.key?.description === 'text' &&
           index.language_override !== 'textLanguage'
         )
         if (legacyTextIndex) await Podcast.collection.dropIndex(legacyTextIndex.name)
