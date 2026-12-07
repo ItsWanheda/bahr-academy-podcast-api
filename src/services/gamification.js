@@ -1,5 +1,4 @@
 import mongoose from 'mongoose'
-import { randomUUID } from 'node:crypto'
 import GamificationProfile from '../models/GamificationProfile.js'
 import XPTransaction from '../models/XPTransaction.js'
 import GamificationReceipt from '../models/GamificationReceipt.js'
@@ -372,18 +371,36 @@ export async function getGamificationLeaderboard(limit = 20) {
   }))
 }
 
-export async function startQuizAttempt(userId, quizId) {
-  const quiz = findQuiz(quizId)
-  if (!quiz) throw httpError('آزمون موردنظر پیدا نشد.', 404)
-  const attemptQuestions = quiz.questions.map((question, index) => {
-    const options = question.options.map(text => ({ id: randomUUID(), text }))
+export function buildQuizAttemptQuestions(quiz) {
+  return quiz.questions.map((question, index) => {
+    const options = question.options.map((text, optionIndex) => ({
+      id: 'option-' + (optionIndex + 1),
+      text
+    }))
+    const configuredCorrectIndex = Number.isInteger(question.correctIndex)
+      && question.correctIndex >= 0
+      && question.correctIndex < options.length
+      ? question.correctIndex
+      : 0
+    const correctOption = options[configuredCorrectIndex]
+    const orderedOptions = [
+      correctOption,
+      ...options.filter((_, optionIndex) => optionIndex !== configuredCorrectIndex)
+    ]
+
     return {
       id: 'question-' + (index + 1),
       text: question.text,
-      options,
-      correctOptionId: options[0].id
+      options: orderedOptions,
+      correctOptionId: correctOption.id
     }
   })
+}
+
+export async function startQuizAttempt(userId, quizId) {
+  const quiz = findQuiz(quizId)
+  if (!quiz) throw httpError('آزمون موردنظر پیدا نشد.', 404)
+  const attemptQuestions = buildQuizAttemptQuestions(quiz)
   const [attempt] = await QuizAttempt.create([{
     userId,
     quizId: quiz.id,
@@ -397,7 +414,9 @@ export async function startQuizAttempt(userId, quizId) {
     questions: attempt.questions.map(question => ({
       id: question.id,
       text: question.text,
-      options: question.options.map(option => ({ id: option.id, text: option.text }))
+      options: question.options.map(option => ({ id: option.id, text: option.text })),
+      // The correct option is intentionally exposed: exam options are not randomized or hidden.
+      correctOptionId: question.correctOptionId
     }))
   }
 }
