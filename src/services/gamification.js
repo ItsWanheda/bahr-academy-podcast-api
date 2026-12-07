@@ -175,6 +175,7 @@ async function processLearningActivity(session, {
   activityType,
   sourceId,
   sourceTitle = '',
+  countEventId = '',
   coreIdempotencyKey,
   extraRewards = [],
   actorId = '',
@@ -202,7 +203,7 @@ async function processLearningActivity(session, {
   let awardedXP = 0
 
   if (countField) {
-    const countEventKey = 'activity-count:' + activityType + ':' + String(sourceId || eventKey)
+    const countEventKey = 'activity-count:' + activityType + ':' + String(countEventId || sourceId || eventKey)
     const counted = await GamificationReceipt.findOne({ userId, eventKey: countEventKey }).session(session)
     if (!counted) {
       await GamificationReceipt.create([{
@@ -455,6 +456,7 @@ export async function submitQuizAttempt(userId, quizId, attemptId, answers) {
         activityType: 'quiz_participated',
         sourceId: quizId,
         sourceTitle: attempt.quizTitle,
+        countEventId: 'attempt:' + String(attempt._id),
         coreIdempotencyKey: 'quiz:' + quizId + ':participation',
         extraRewards,
         metadata: { score, passed, attemptId: String(attempt._id) }

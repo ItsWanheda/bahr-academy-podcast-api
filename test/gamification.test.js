@@ -1,6 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { calculateLevel, defaultGamificationConfig, evaluateChallengeCode } from '../src/services/gamification.js'
+import { findQuiz, quizCatalog } from '../src/services/quizCatalog.js'
+
+test('server quiz catalog preserves all three fifteen-question exams and valid answer indexes', () => {
+  assert.equal(quizCatalog.length, 3)
+  for (const quiz of quizCatalog) {
+    assert.ok(quiz.id)
+    assert.equal(quiz.questions.length, 15)
+    for (const question of quiz.questions) {
+      assert.ok(question.text)
+      assert.equal(question.options.length, 4)
+      assert.ok(Number.isInteger(question.correctIndex))
+      assert.ok(question.correctIndex >= 0 && question.correctIndex < question.options.length)
+    }
+    assert.equal(findQuiz(quiz.id), quiz)
+  }
+  assert.equal(findQuiz('unknown'), null)
+})
 
 test('default configuration contains the agreed ten levels, reward rules and achievements', () => {
   const config = defaultGamificationConfig()
