@@ -372,41 +372,28 @@ export async function getGamificationLeaderboard(limit = 20) {
   }))
 }
 
-function shuffled(items) {
-  const values = [...items]
-  for (let index = values.length - 1; index > 0; index -= 1) {
-    const next = randomInt(index + 1)
-    ;[values[index], values[next]] = [values[next], values[index]]
-  }
-  return values
-}
-
 export async function startQuizAttempt(userId, quizId) {
   const quiz = findQuiz(quizId)
   if (!quiz) throw httpError('آزمون موردنظر پیدا نشد.', 404)
-  const recentAttempts = await QuizAttempt.countDocuments({ userId, createdAt: { $gte: new Date(Date.now() - 60 * 60 * 1000) } })
-  if (recentAttempts >= 20) throw httpError('تعداد شروع آزمون در این ساعت بیش از حد مجاز است.', 429)
   const attemptQuestions = quiz.questions.map((question, index) => {
-    const correctId = randomUUID()
-    const options = shuffled(question.options.map((text, optionIndex) => ({
-      id: optionIndex === question.correctIndex ? correctId : randomUUID(),
-      text
-    })))
-    return { id: 'question-' + (index + 1), text: question.text, options, correctOptionId: correctId }
+    const options = question.options.map(text => ({ id: randomUUID(), text }))
+    return {
+      id: 'question-' + (index + 1),
+      text: question.text,
+      options,
+      correctOptionId: options[0].id
+    }
   })
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000)
   const [attempt] = await QuizAttempt.create([{
     userId,
     quizId: quiz.id,
     quizTitle: quiz.title,
-    questions: attemptQuestions,
-    expiresAt
+    questions: attemptQuestions
   }])
   return {
     attemptId: String(attempt._id),
     quizId: quiz.id,
     quizTitle: quiz.title,
-    expiresAt,
     questions: attempt.questions.map(question => ({
       id: question.id,
       text: question.text,
@@ -439,7 +426,6 @@ export async function submitQuizAttempt(userId, quizId, attemptId, answers) {
         }
         return
       }
-      if (attempt.expiresAt <= new Date()) throw httpError('زمان آزمون به پایان رسیده است.', 410)
       const score = attempt.questions.reduce((total, question) =>
         total + (answers[question.id] === question.correctOptionId ? 1 : 0), 0)
       const passed = score >= 10
