@@ -1,5 +1,5 @@
 import mongoose from 'mongoose'
-import { randomInt, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import GamificationProfile from '../models/GamificationProfile.js'
 import XPTransaction from '../models/XPTransaction.js'
 import GamificationReceipt from '../models/GamificationReceipt.js'
