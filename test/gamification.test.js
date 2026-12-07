@@ -13,6 +13,7 @@ test('server quiz catalog preserves all three fifteen-question exams and valid a
       assert.equal(question.options.length, 4)
       assert.ok(Number.isInteger(question.correctIndex))
       assert.ok(question.correctIndex >= 0 && question.correctIndex < question.options.length)
+      assert.equal(question.correctIndex, 0)
     }
     assert.equal(findQuiz(quiz.id), quiz)
   }
