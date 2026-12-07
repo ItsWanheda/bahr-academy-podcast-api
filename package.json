@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env --watch server.js",
     "start": "node --env-file-if-exists=.env server.js",
-    "check": "node --check api/index.js && node --check server.js && node --check src/app.js && node --check src/config/database.js && node --check src/middleware/identity.js && node --check src/services/rss.js && node --check src/services/supabaseStorage.js && node --check src/routes/admin.js && node --check src/routes/public.js && node --check src/routes/listener.js && node --check src/routes/rss.js",
+    "check": "node --check api/index.js && node --check server.js && node --check src/app.js && node --check src/config/database.js && node --check src/middleware/identity.js && node --check src/services/rss.js && node --check src/services/supabaseStorage.js && node --check src/routes/admin.js && node --check src/routes/public.js && node --check src/routes/listener.js && node --check src/routes/rss.js && node --check src/models/GamificationProfile.js && node --check src/models/XPTransaction.js && node --check src/models/GamificationReceipt.js && node --check src/models/GamificationConfig.js && node --check src/models/QuizAttempt.js && node --check src/services/quizCatalog.js && node --check src/services/gamification.js && node --check src/routes/gamification.js && node --check src/routes/gamificationAdmin.js",
     "deploy": "vercel --prod",
     "smoke": "node scripts/smoke-test.js",
     "dev:vercel": "vercel dev --listen 4000"

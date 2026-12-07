@@ -7,6 +7,8 @@ import publicRoutes from './routes/public.js'
 import listenerRoutes from './routes/listener.js'
 import adminRoutes from './routes/admin.js'
 import rssRoutes from './routes/rss.js'
+import gamificationRoutes from './routes/gamification.js'
+import gamificationAdminRoutes from './routes/gamificationAdmin.js'
 
 const app = express()
 
@@ -79,7 +81,9 @@ app.use(async (req, res, next) => {
 
 app.use('/api/v1', publicRoutes)
 app.use('/api/v1/me', listenerRoutes)
+app.use('/api/v1/me/gamification', gamificationRoutes)
 app.use('/api/v1/admin/rss', rssRoutes)
+app.use('/api/v1/admin/gamification', gamificationAdminRoutes)
 app.use('/api/v1/admin', adminRoutes)
 
 app.use((req, res) => {
