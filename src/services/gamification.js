@@ -470,8 +470,8 @@ export function evaluateChallengeCode(challengeId, code) {
   const normalized = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '')
   const issues = []
   const hasFunction = /function\s+calculateAverage\s*\(\s*scores\s*\)/.test(normalized)
-  const hasEmptyGuard = /if\s*\(\s*(?:scores\.length\s*===?\s*0|!\s*scores\.length)\s*\)\s*\{\s*return\s+null\s*;?\s*\}/.test(normalized)
-  const hasAccumulator = /(?:let|var|const)\s+total\s*=\s*0\s*;/.test(normalized)
+  const hasEmptyGuard = /if\s*\(\s*(?:scores\.length\s*===?\s*0|!\s*scores\.length)\s*\)\s*(?:\{\s*return\s+null\s*;?\s*\}|return\s+null\s*;?)/.test(normalized)
+  const hasAccumulator = /(?:let|var|const)\s+total\s*=\s*0\s*;?/.test(normalized)
   const hasValidLoop = /for\s*\(\s*(?:let|var|const)\s+i\s*=\s*0\s*;\s*i\s*<\s*scores\.length\s*;\s*i\s*(?:\+\+|\+=\s*1)\s*\)/.test(normalized)
   const hasAccumulation = /total\s*\+=\s*scores\s*\[\s*i\s*\]\s*;?/.test(normalized)
   const hasAverageReturn = /return\s+total\s*\/\s*scores\.length\s*;?/.test(normalized)
