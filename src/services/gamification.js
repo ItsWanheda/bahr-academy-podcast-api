@@ -466,17 +466,34 @@ export async function submitQuizAttempt(userId, quizId, attemptId, answers) {
 
 export function evaluateChallengeCode(challengeId, code) {
   if (challengeId !== 'local-js-debug-001') throw httpError('چالش موردنظر پیدا نشد.', 404)
-  const source = String(code || '')
-  if (source.length > 30000) throw httpError('کد ارسال‌شده بیش از حد مجاز است.')
+  const source = String(code || '').slice(0, 30000)
+  const normalized = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '')
   const issues = []
-  if (/i\s*<=\s*scores\.length/.test(source)) {
+  const hasFunction = /function\s+calculateAverage\s*\(\s*scores\s*\)/.test(normalized)
+  const hasEmptyGuard = /if\s*\(\s*(?:scores\.length\s*===?\s*0|!\s*scores\.length)\s*\)\s*\{\s*return\s+null\s*;?\s*\}/.test(normalized)
+  const hasAccumulator = /(?:let|var|const)\s+total\s*=\s*0\s*;/.test(normalized)
+  const hasValidLoop = /for\s*\(\s*(?:let|var|const)\s+i\s*=\s*0\s*;\s*i\s*<\s*scores\.length\s*;\s*i\s*(?:\+\+|\+=\s*1)\s*\)/.test(normalized)
+  const hasAccumulation = /total\s*\+=\s*scores\s*\[\s*i\s*\]\s*;?/.test(normalized)
+  const hasAverageReturn = /return\s+total\s*\/\s*scores\.length\s*;?/.test(normalized)
+
+  if (!hasFunction) {
+    issues.push({ id: 'function', title: 'تابع محاسبه میانگین پیدا نشد', location: 'تعریف تابع', explanation: 'تابع باید با نام calculateAverage و ورودی scores تعریف شود.', correction: 'تابع calculateAverage(scores) را تعریف کنید.' })
+  }
+  if (/i\s*<=\s*scores\.length/.test(normalized)) {
     issues.push({ id: 'loop-boundary', title: 'شرط حلقه یک مرحله بیشتر اجرا می‌شود', location: 'شرط حلقه for', explanation: 'اندیس آخرین خانه آرایه برابر با scores.length - 1 است.', correction: 'شرط حلقه را به i < scores.length تغییر دهید.' })
+  } else if (!hasValidLoop) {
+    issues.push({ id: 'loop-boundary', title: 'حلقه پیمایش نمرات کامل نیست', location: 'حلقه for', explanation: 'همه خانه‌های آرایه باید از اندیس صفر تا آخرین خانه پیمایش شوند.', correction: 'از حلقه for با شرط i < scores.length استفاده کنید.' })
   }
-  if (/scores\.length\s*-\s*1/.test(source)) {
+  if (/scores\.length\s*-\s*1/.test(normalized)) {
     issues.push({ id: 'denominator', title: 'تقسیم بر تعداد اشتباه انجام می‌شود', location: 'عبارت return', explanation: 'میانگین باید بر تعداد نمرات تقسیم شود.', correction: 'مجموع را بر scores.length تقسیم کنید.' })
+  } else if (!hasAverageReturn) {
+    issues.push({ id: 'denominator', title: 'فرمول میانگین کامل نیست', location: 'عبارت return', explanation: 'تابع باید مجموع نمرات را بر تعداد نمرات تقسیم کند.', correction: 'عبارت return total / scores.length را استفاده کنید.' })
   }
-  if (!/if\s*\(\s*(?:!scores\.length|scores\.length\s*===?\s*0)\s*\)/.test(source)) {
+  if (!hasEmptyGuard) {
     issues.push({ id: 'empty-input', title: 'آرایه خالی مدیریت نشده است', location: 'ابتدای تابع', explanation: 'برای آرایه خالی باید پیش از محاسبه مقدار بازگشتی مشخص شود.', correction: 'در ابتدای تابع، خالی بودن آرایه را بررسی کنید و null برگردانید.' })
+  }
+  if (!hasAccumulator || !hasAccumulation) {
+    issues.push({ id: 'accumulation', title: 'مجموع نمرات به‌درستی محاسبه نمی‌شود', location: 'بدنه تابع', explanation: 'باید متغیر total از صفر آغاز شود و در هر تکرار نمره جاری به آن افزوده شود.', correction: 'متغیر total را با صفر مقداردهی و در حلقه از total += scores[i] استفاده کنید.' })
   }
   return issues
 }

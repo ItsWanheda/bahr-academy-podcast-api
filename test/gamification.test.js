@@ -33,7 +33,7 @@ test('level progress reports the remaining XP to the next level', () => {
 })
 
 test('server challenge validator accepts a corrected average function', () => {
-  const solution = `function average(scores) {
+  const solution = `function calculateAverage(scores) {
   if (!scores.length) return null
   let total = 0
   for (let i = 0; i < scores.length; i++) {
@@ -42,6 +42,18 @@ test('server challenge validator accepts a corrected average function', () => {
   return total / scores.length
 }`
   assert.deepEqual(evaluateChallengeCode('local-js-debug-001', solution), [])
+})
+
+test('server challenge validator rejects an incomplete or empty implementation', () => {
+  const incomplete = `function calculateAverage(scores) {
+  if (scores.length === 0) {
+    return null;
+  }
+}`
+  const issues = evaluateChallengeCode('local-js-debug-001', incomplete)
+  assert.ok(issues.some(issue => issue.id === 'loop-boundary'))
+  assert.ok(issues.some(issue => issue.id === 'denominator'))
+  assert.ok(issues.some(issue => issue.id === 'accumulation'))
 })
 
 test('server challenge validator identifies the three seeded defects', () => {
