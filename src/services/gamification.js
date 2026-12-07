@@ -452,7 +452,7 @@ export async function submitQuizAttempt(userId, quizId, attemptId, answers) {
       const extraRewards = passed ? [{
         rewardKey: 'quizPassed',
         enabledKey: 'quizPassed',
-        idempotencyKey: 'quiz:' + quizId + ':passed',
+        idempotencyKey: 'quiz:' + quizId + ':attempt:' + String(attempt._id) + ':passed',
         type: 'quiz_passed'
       }] : []
       const activity = await processLearningActivity(session, {
@@ -462,7 +462,7 @@ export async function submitQuizAttempt(userId, quizId, attemptId, answers) {
         sourceId: quizId,
         sourceTitle: attempt.quizTitle,
         countEventId: 'attempt:' + String(attempt._id),
-        coreIdempotencyKey: 'quiz:' + quizId + ':participation',
+        coreIdempotencyKey: 'quiz:' + quizId + ':attempt:' + String(attempt._id) + ':participation',
         extraRewards,
         metadata: { score, passed, attemptId: String(attempt._id) }
       })
