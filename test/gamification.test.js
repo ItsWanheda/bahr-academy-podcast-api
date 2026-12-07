@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calculateLevel, defaultGamificationConfig, evaluateChallengeCode } from '../src/services/gamification.js'
+import { buildQuizAttemptQuestions, calculateLevel, defaultGamificationConfig, evaluateChallengeCode } from '../src/services/gamification.js'
 import { findQuiz, quizCatalog } from '../src/services/quizCatalog.js'
 
 test('server quiz catalog preserves all three fifteen-question exams and valid answer indexes', () => {
@@ -18,6 +18,21 @@ test('server quiz catalog preserves all three fifteen-question exams and valid a
     assert.equal(findQuiz(quiz.id), quiz)
   }
   assert.equal(findQuiz('unknown'), null)
+})
+
+test('quiz attempt options keep the configured correct answer first and preserve other option order', () => {
+  const quiz = {
+    questions: [
+      {
+        text: 'Example question',
+        options: ['First', 'Second', 'Third', 'Fourth'],
+        correctIndex: 2
+      }
+    ]
+  }
+  const [question] = buildQuizAttemptQuestions(quiz)
+  assert.deepEqual(question.options.map(option => option.text), ['Third', 'First', 'Second', 'Fourth'])
+  assert.equal(question.correctOptionId, question.options[0].id)
 })
 
 test('default configuration contains the agreed ten levels, reward rules and achievements', () => {
