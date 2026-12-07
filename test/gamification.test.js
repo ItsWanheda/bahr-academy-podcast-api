@@ -65,7 +65,7 @@ test('server challenge validator identifies the three seeded defects', () => {
   return total / (scores.length - 1)
 }`
   const issues = evaluateChallengeCode('local-js-debug-001', broken)
-  assert.deepEqual(issues.map(issue => issue.id), ['loop-boundary', 'denominator', 'empty-input'])
+  assert.deepEqual(issues.map(issue => issue.id).sort(), ['denominator', 'empty-input', 'loop-boundary'])
 })
 
 test('validator ignores strings, comments and regular expressions when reading code structure', () => {

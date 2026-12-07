@@ -668,7 +668,9 @@ export function evaluateChallengeCode(challengeId, code) {
       }
     }
   } else {
-    issues.push({ id: 'accumulation', title: 'مجموع نمرات به‌درستی محاسبه نمی‌شود', location: 'بدنه تابع', explanation: 'باید متغیر total از صفر آغاز شود و در حلقه نمرات به آن افزوده شوند.', correction: 'متغیر total را با صفر مقداردهی و در حلقه از total += scores[i] استفاده کنید.' })
+    if (!/total\s*\+=\s*scores\s*\[\s*i\s*\]\s*;?/.test(body)) {
+      issues.push({ id: 'accumulation', title: 'مجموع نمرات به‌درستی محاسبه نمی‌شود', location: 'بدنه تابع', explanation: 'باید متغیر total از صفر آغاز شود و در حلقه نمرات به آن افزوده شوند.', correction: 'متغیر total را با صفر مقداردهی و در حلقه از total += scores[i] استفاده کنید.' })
+    }
     if (!/return\s+total\s*\/\s*scores\.length\s*;?/.test(body)) {
       issues.push({ id: 'denominator', title: 'فرمول میانگین کامل نیست', location: 'عبارت return', explanation: 'تابع باید مجموع نمرات را بر تعداد نمرات تقسیم کند.', correction: 'عبارت return total / scores.length را استفاده کنید.' })
     }
