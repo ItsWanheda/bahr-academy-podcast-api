@@ -57,7 +57,7 @@ test('server challenge validator rejects an incomplete or empty implementation',
 })
 
 test('server challenge validator identifies the three seeded defects', () => {
-  const broken = `function average(scores) {
+  const broken = `function calculateAverage(scores) {
   let total = 0
   for (let i = 0; i <= scores.length; i++) {
     total += scores[i]
