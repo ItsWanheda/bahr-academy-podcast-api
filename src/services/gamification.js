@@ -7,6 +7,7 @@ import GamificationConfig from '../models/GamificationConfig.js'
 import QuizAttempt from '../models/QuizAttempt.js'
 import AdminAuditLog from '../models/AdminAuditLog.js'
 import { findQuiz } from './quizCatalog.js'
+import { assertTransactionsSupported } from '../config/database.js'
 
 const defaultLevels = [
   { number: 1, title: 'Beginner', requiredXP: 0 },
@@ -416,6 +417,7 @@ export async function startQuizAttempt(userId, quizId) {
 export async function submitQuizAttempt(userId, quizId, attemptId, answers) {
   if (!mongoose.isValidObjectId(attemptId)) throw httpError('شناسه آزمون معتبر نیست.')
   if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw httpError('پاسخ‌های آزمون معتبر نیستند.')
+  await assertTransactionsSupported()
   const session = await mongoose.startSession()
   let result
   try {
@@ -682,6 +684,7 @@ export function evaluateChallengeCode(challengeId, code) {
 export async function submitChallengeSolution(userId, challengeId, code) {
   const issues = evaluateChallengeCode(challengeId, code)
   if (issues.length) return { passed: false, issues, awardedXP: 0, duplicate: false }
+  await assertTransactionsSupported()
   const session = await mongoose.startSession()
   let activity
   try {
@@ -726,6 +729,7 @@ export async function verifyLearningActivity({
   if (!normalizedTitle || normalizedTitle.length > 240) throw httpError('عنوان فعالیت آموزشی الزامی است.')
   if (normalizedReason.length < 5 || normalizedReason.length > 500) throw httpError('دلیل تأیید باید بین ۵ تا ۵۰۰ نویسه باشد.')
 
+  await assertTransactionsSupported()
   const session = await mongoose.startSession()
   let activity
   try {
@@ -780,6 +784,7 @@ export async function adjustUserXP({
   if (normalizedReason.length < 5 || normalizedReason.length > 500) throw httpError('دلیل تغییر XP باید بین ۵ تا ۵۰۰ نویسه باشد.')
   if (!/^[a-zA-Z0-9._:-]{8,100}$/.test(normalizedRequestId)) throw httpError('شناسه درخواست معتبر نیست.')
 
+  await assertTransactionsSupported()
   const session = await mongoose.startSession()
   let result
   try {
@@ -818,6 +823,7 @@ export async function adjustUserXP({
 
 export async function saveGamificationConfig({ payload, actorId, ipAddress }) {
   const body = payload && typeof payload === 'object' ? payload : {}
+  await assertTransactionsSupported()
   const session = await mongoose.startSession()
   let saved
   try {

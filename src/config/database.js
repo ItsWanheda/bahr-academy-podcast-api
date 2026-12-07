@@ -3,6 +3,7 @@ import Podcast from '../models/Podcast.js'
 
 let connectionPromise
 let indexesPromise
+let transactionSupportPromise
 
 export async function connectDatabase() {
   if (mongoose.connection.readyState === 1) return mongoose.connection
@@ -44,4 +45,29 @@ export async function connectDatabase() {
   }
   await indexesPromise
   return mongoose.connection
+}
+
+export function supportsMultiDocumentTransactions(hello) {
+  return Boolean(hello?.setName || hello?.msg === 'isdbgrid')
+}
+
+export async function assertTransactionsSupported() {
+  await connectDatabase()
+  if (!transactionSupportPromise) {
+    transactionSupportPromise = mongoose.connection.db.admin().command({ hello: 1 })
+      .then(hello => {
+        if (!supportsMultiDocumentTransactions(hello)) {
+          const error = new Error('Gamification requires a MongoDB replica set or mongos. No XP changes were made.')
+          error.statusCode = 503
+          error.code = 'GAMIFICATION_TRANSACTIONS_UNAVAILABLE'
+          throw error
+        }
+        return true
+      })
+      .catch(error => {
+        transactionSupportPromise = null
+        throw error
+      })
+  }
+  return transactionSupportPromise
 }
