@@ -407,15 +407,24 @@ export async function submitQuizAttempt(userId, quizId, attemptId, answers) {
     await session.withTransaction(async () => {
       const attempt = await QuizAttempt.findOne({ _id: attemptId, userId, quizId: String(quizId) }).session(session)
       if (!attempt) throw httpError('آزمون پیدا نشد.', 404)
-      if (attempt.submittedAt) throw httpError('این آزمون قبلاً ثبت شده است.', 409)
+      if (attempt.submittedAt) {
+        const profile = await GamificationProfile.findOne({ userId }).session(session)
+        result = {
+          quizId: String(quizId),
+          quizTitle: attempt.quizTitle,
+          score: attempt.score,
+          totalQuestions: attempt.questions.length,
+          passed: attempt.passed,
+          awardedXP: attempt.awardedXP || 0,
+          totalXP: profile?.totalXP || 0,
+          duplicate: true
+        }
+        return
+      }
       if (attempt.expiresAt <= new Date()) throw httpError('زمان آزمون به پایان رسیده است.', 410)
       const score = attempt.questions.reduce((total, question) =>
         total + (answers[question.id] === question.correctOptionId ? 1 : 0), 0)
       const passed = score >= 10
-      attempt.submittedAt = new Date()
-      attempt.score = score
-      attempt.passed = passed
-      await attempt.save({ session })
 
       const extraRewards = passed ? [{
         rewardKey: 'quizPassed',
@@ -433,6 +442,11 @@ export async function submitQuizAttempt(userId, quizId, attemptId, answers) {
         extraRewards,
         metadata: { score, passed, attemptId: String(attempt._id) }
       })
+      attempt.submittedAt = new Date()
+      attempt.score = score
+      attempt.passed = passed
+      attempt.awardedXP = activity.awardedXP
+      await attempt.save({ session })
       result = {
         quizId: String(quizId),
         quizTitle: attempt.quizTitle,
