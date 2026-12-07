@@ -17,7 +17,7 @@ const quizAttemptSchema = new mongoose.Schema({
   quizId: { type: String, required: true },
   quizTitle: { type: String, required: true },
   questions: { type: [questionSchema], required: true },
-  expiresAt: { type: Date, required: true },
+  expiresAt: { type: Date, default: null },
   submittedAt: { type: Date, default: null },
   score: { type: Number, default: null },
   passed: { type: Boolean, default: null },
